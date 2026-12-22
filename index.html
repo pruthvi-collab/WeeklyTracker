@@ -2,12 +2,12 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0a0f1a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Weekly Tracker v41</title>
+  <title>Weekly Tracker v58</title>
   <script>
     // Apply saved theme immediately to prevent flash
     try {
@@ -178,34 +178,121 @@
     }
 
     .amt { transition: color 0.15s; }
+
+    /* ===== Custom modal (replaces native alert/confirm) ===== */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 1000; padding: 24px; animation: modalFadeIn 0.15s ease-out;
+    }
+    @keyframes modalFadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .modal-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 24px; max-width: 340px; width: 100%;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+      animation: modalPopIn 0.18s ease-out;
+    }
+    @keyframes modalPopIn { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .modal-message {
+      color: var(--text); font-size: 15px; line-height: 1.5; margin-bottom: 20px;
+      white-space: pre-line;
+    }
+    .modal-buttons { display: flex; gap: 10px; justify-content: flex-end; }
+    .modal-btn {
+      padding: 10px 18px; border-radius: 10px; font-size: 14px; font-weight: 600;
+      border: none; cursor: pointer; font-family: 'DM Sans', sans-serif;
+    }
+    .modal-btn-cancel { background: var(--card-alt); color: var(--text-dim); }
+    .modal-btn-confirm { background: var(--accent); color: #04201a; }
+    .modal-btn-full { width: 100%; }
   </style>
 </head>
 <body>
   <div class="container" id="app"></div>
+  <div id="modalRoot"></div>
   <input id="importFileInput" type="file" accept="application/json,.json,text/plain,.txt" style="display:none" />
 
   <script>
+    // ===== CUSTOM MODAL (replaces native alert/confirm so no browser
+    // chrome / origin URL is shown — matches in-app dark/light theme) =====
+    function appAlert(message) {
+      return new Promise((resolve) => {
+        const root = document.getElementById("modalRoot");
+        root.innerHTML = `
+          <div class="modal-overlay" id="__modalOverlay">
+            <div class="modal-box">
+              <div class="modal-message">${escapeHtml(message)}</div>
+              <div class="modal-buttons">
+                <button class="modal-btn modal-btn-confirm modal-btn-full" id="__modalOk">OK</button>
+              </div>
+            </div>
+          </div>`;
+        const close = () => { root.innerHTML = ""; resolve(true); };
+        document.getElementById("__modalOk").onclick = close;
+        document.getElementById("__modalOverlay").onclick = (e) => {
+          if (e.target.id === "__modalOverlay") close();
+        };
+      });
+    }
+
+    function appConfirm(message) {
+      return new Promise((resolve) => {
+        const root = document.getElementById("modalRoot");
+        root.innerHTML = `
+          <div class="modal-overlay" id="__modalOverlay">
+            <div class="modal-box">
+              <div class="modal-message">${escapeHtml(message)}</div>
+              <div class="modal-buttons">
+                <button class="modal-btn modal-btn-cancel" id="__modalCancel">Cancel</button>
+                <button class="modal-btn modal-btn-confirm" id="__modalConfirm">OK</button>
+              </div>
+            </div>
+          </div>`;
+        const close = (result) => { root.innerHTML = ""; resolve(result); };
+        document.getElementById("__modalOk")?.addEventListener("click", () => close(true));
+        document.getElementById("__modalConfirm").onclick = () => close(true);
+        document.getElementById("__modalCancel").onclick = () => close(false);
+        document.getElementById("__modalOverlay").onclick = (e) => {
+          if (e.target.id === "__modalOverlay") close(false);
+        };
+      });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
     // ===== DATA & STATE =====
     // total = amount collected from all weekly payments (loan amount given)
+    // Plans offered when adding a new borrower (all 10 weeks)
     const PLANS = {
-      10000: { principal: 150000, weekly: 10000, weeks: 15, total: 150000, weeklyAmounts: null },
-      5000:  { principal: 75000,  weekly: 5000,  weeks: 15, total: 75000,  weeklyAmounts: null },
-      4000:  { principal: 40000,  weekly: 4000,  weeks: 10, total: 40000,  weeklyAmounts: null },
-      3500:  { principal: 50000,  weekly: 3500,  weeks: 14, total: 50000,  weeklyAmounts: [3500,3500,3500,3500,3500,3500,3500,3500,3500,3500,3500,3500,3500,4500] },
+      "5000s":  { principal: 50000,  weekly: 5000,  weeks: 10, total: 50000,  weeklyAmounts: null },
+      "10000s": { principal: 100000, weekly: 10000, weeks: 10, total: 100000, weeklyAmounts: null },
+      "15000s": { principal: 150000, weekly: 15000, weeks: 10, total: 150000, weeklyAmounts: null },
+      "20000s": { principal: 200000, weekly: 20000, weeks: 10, total: 200000, weeklyAmounts: null },
+    };
+
+    // Retired plans: no longer selectable, but kept so existing borrowers/backups still work
+    const LEGACY_PLANS = {
+      10000:    { principal: 150000, weekly: 10000, weeks: 15, total: 150000, weeklyAmounts: null },
+      5000:     { principal: 75000,  weekly: 5000,  weeks: 15, total: 75000,  weeklyAmounts: null },
+      3500:     { principal: 50000,  weekly: 3500,  weeks: 14, total: 50000,  weeklyAmounts: [3500,3500,3500,3500,3500,3500,3500,3500,3500,3500,3500,3500,3500,4500] },
     };
 
     // Get amount for a specific week (handles custom last-week amounts)
     function getWeekAmount(plan, weekIdx) {
-      const p = PLANS[plan];
+      const p = PLANS[plan] || LEGACY_PLANS[plan];
       if (p.weeklyAmounts) return p.weeklyAmounts[weekIdx] || p.weekly;
       return p.weekly;
     }
 
     // Get the plan object for a borrower — either a standard PLANS entry or their custom plan
     function getPlan(b) {
-      if (!b) return PLANS[5000];
+      if (!b) return PLANS["5000s"];
       if (b.customPlan) return b.customPlan;
-      const p = PLANS[b.plan];
+      const p = PLANS[b.plan] || LEGACY_PLANS[b.plan];
       if (p) return p;
       // Fallback: reconstruct a minimal plan from the borrower's weeks array
       // This prevents crashes from corrupted or imported data
@@ -263,9 +350,11 @@
       if (nextIdx === -1) return { overdue: false, daysLate: 0, nextWeekNum: 0 }; // all paid
 
       // Expected date for the next unpaid week = Week 1 date + (nextIdx * 7 days)
+      // + any skipped weeks (each skip postpones the due date by 7 days)
       const week1Date = new Date(getWeekDate(firstWeek));
+      const skipOffset = (b.skipWeeks || 0) * 7;
       const expectedDate = new Date(week1Date);
-      expectedDate.setDate(week1Date.getDate() + nextIdx * 7);
+      expectedDate.setDate(week1Date.getDate() + nextIdx * 7 + skipOffset);
 
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -274,20 +363,25 @@
       const diffMs = today - expectedDate;
       const daysLate = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
+      // Skipped badge: show when the postponement is still in the future
+      const skipped = (b.skipWeeks || 0) > 0 && daysLate <= 0;
+
       return {
         overdue: daysLate > 0,
         daysLate: daysLate,
         nextWeekNum: nextIdx + 1,
+        skipped,
+        nextDueDate: expectedDate,
       };
     }
 
     let borrowers = []; // Will be loaded; preloaded fallback below
     let currentView = "home";
     let selectedId = null;
-    let newPlan = 5000;
+    let newPlan = "5000s";
     let confirmDeleteId = null;
     let editingNameId = null;
-    let sortBy = "newest"; // newest, oldest, name, balance
+    let sortBy = "duesoon"; // newest, oldest, name, balance, duesoon
     let filterBy = "all";  // all, active, completed
     let searchQuery = "";
     let appLocked = false;
@@ -352,7 +446,7 @@
       const last = getLastAutoBackupTime();
       if (now - last < AUTO_BACKUP_INTERVAL_MS) return;
       // Take a silent in-app snapshot
-      const data = { version: 1, exportedAt: new Date().toISOString(), borrowers };
+      const data = { version: 1, exportedAt: new Date().toISOString(), borrowers, closedLoans: getClosedLoans() };
       const json = JSON.stringify(data, null, 2);
       saveBackupSnapshot(json);
       setLastAutoBackupTime(now);
@@ -406,7 +500,7 @@
     function removePIN() {
       try { localStorage.removeItem("creditrack-pin"); } catch (e) {}
     }
-    function pinDigit(d) {
+    async function pinDigit(d) {
       if (pinInput.length >= 4) return;
       pinInput += d;
       pinError = "";
@@ -439,8 +533,8 @@
             pinTempNew = "";
             pinStage = "enter";
             currentView = "menu";
-            alert("PIN set successfully!");
             render();
+            await appAlert("PIN set successfully!");
           } else {
             pinError = "PINs don't match, start over";
             pinInput = "";
@@ -466,11 +560,11 @@
       pinError = "";
       render();
     }
-    function confirmRemovePIN() {
-      if (confirm("Remove PIN lock? The app will no longer be protected.")) {
+    async function confirmRemovePIN() {
+      if (await appConfirm("Remove PIN lock? The app will no longer be protected.")) {
         removePIN();
-        alert("PIN removed.");
         render();
+        await appAlert("PIN removed.");
       }
     }
 
@@ -501,7 +595,7 @@
     function getSelected() { return borrowers.find(b => b.id === selectedId); }
 
     // ===== ACTIONS =====
-    function addBorrower() {
+    async function addBorrower() {
       const input = document.getElementById("nameInput");
       const name = input?.value?.trim();
       if (!name) return;
@@ -520,10 +614,10 @@
         const weekly = Number(wEl?.value);
         const weeks = Number(nEl?.value);
         const finalWeekly = fEl?.value ? Number(fEl.value) : 0;
-        if (!principal || principal <= 0) { alert("Enter a valid principal amount"); return; }
-        if (!weekly || weekly <= 0) { alert("Enter a valid weekly amount"); return; }
-        if (!weeks || weeks <= 0 || weeks > 52) { alert("Enter a valid number of weeks (1-52)"); return; }
-        if (fEl?.value && (finalWeekly <= 0)) { alert("Enter a valid final week amount"); return; }
+        if (!principal || principal <= 0) { await appAlert("Enter a valid principal amount"); return; }
+        if (!weekly || weekly <= 0) { await appAlert("Enter a valid weekly amount"); return; }
+        if (!weeks || weeks <= 0 || weeks > 52) { await appAlert("Enter a valid number of weeks (1-52)"); return; }
+        if (fEl?.value && (finalWeekly <= 0)) { await appAlert("Enter a valid final week amount"); return; }
 
         // Build weeklyAmounts array if final week differs
         let weeklyAmounts = null;
@@ -569,7 +663,7 @@
 
       borrowers.push(newBorrower);
       saveData();
-      newPlan = 5000;
+      newPlan = "5000s";
       customPrincipal = "";
       customWeekly = "";
       customWeeks = "";
@@ -593,6 +687,8 @@
       const current = b.weeks[weekIdx];
       const isPaid = isWeekPaid(current);
       b.weeks[weekIdx] = isPaid ? { paid: false, date: null } : { paid: true, date: new Date().toISOString() };
+      // When a payment comes in, clear any active skip — the postponement is no longer needed
+      if (!isPaid && b.skipWeeks) b.skipWeeks = 0;
       saveData();
       render();
     }
@@ -601,10 +697,11 @@
       if (event) event.stopPropagation();
       const b = borrowers.find(x => x.id === borrowerId);
       if (!b) return;
-      // Find first unpaid week
       const idx = b.weeks.findIndex(w => !isWeekPaid(w));
       if (idx === -1) return; // already complete
       b.weeks[idx] = { paid: true, date: new Date().toISOString() };
+      // Payment received — clear any active skip
+      if (b.skipWeeks) b.skipWeeks = 0;
       saveData();
       render();
     }
@@ -661,6 +758,7 @@
         version: 1,
         exportedAt: new Date().toISOString(),
         borrowers: borrowers,
+        closedLoans: getClosedLoans(),
       };
       const json = JSON.stringify(data, null, 2);
 
@@ -668,6 +766,26 @@
       saveBackupSnapshot(json);
 
       const filename = buildTimestampedFilename();
+
+      // Running inside the Android app — delegate to the native folder picker
+      // bridge instead of browser APIs, which don't exist in WebView.
+      if (window.AndroidBackup && typeof window.AndroidBackup.saveBackup === "function") {
+        try {
+          const result = window.AndroidBackup.saveBackup(filename, json);
+          // result is a JSON string like {"ok":true}, {"ok":false,"error":"cancelled"},
+          // or {"ok":false,"error":"pending"}. Success/failure is confirmed natively
+          // via an Android Toast from Kotlin, so we only need to alert here on a
+          // genuine unexpected error — not for "pending" (folder picker still open)
+          // or "cancelled" (user backed out of the picker).
+          const parsed = JSON.parse(result);
+          if (parsed.error && parsed.error !== "cancelled" && parsed.error !== "pending") {
+            await appAlert(`Backup failed: ${parsed.error}`);
+          }
+        } catch (e) {
+          await appAlert("Backup failed: " + e.message);
+        }
+        return;
+      }
 
       // Try File System Access API — pick folder once, remember it for next time
       if ('showDirectoryPicker' in window) {
@@ -695,7 +813,7 @@
           await writable.write(json);
           await writable.close();
 
-          alert(`Backup saved as:\n${filename}\n\nIn your chosen folder.`);
+          await appAlert(`Backup saved as:\n${filename}\n\nIn your chosen folder.`);
           return;
         } catch (err) {
           if (err.name === "AbortError") return; // user cancelled
@@ -731,9 +849,52 @@
       URL.revokeObjectURL(url);
     }
 
+    async function shareBackup() {
+      const data = {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        borrowers: borrowers,
+        closedLoans: getClosedLoans(),
+      };
+      const json = JSON.stringify(data, null, 2);
+      const filename = buildTimestampedFilename();
+
+      // Running inside the Android app — fire the native share sheet
+      if (window.AndroidBackup && typeof window.AndroidBackup.shareBackup === "function") {
+        try {
+          window.AndroidBackup.shareBackup(filename, json);
+        } catch (e) {
+          await appAlert("Share failed: " + e.message);
+        }
+        return;
+      }
+
+      // Browser fallback: Web Share API
+      const blob = new Blob([json], { type: "application/json" });
+      const file = new File([blob], filename, { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: "Weekly Tracker Backup",
+            text: `Weekly Tracker backup (${borrowers.length} borrowers)`,
+          });
+        } catch (err) {
+          if (err.name !== "AbortError") await appAlert("Share failed: " + err.message);
+        }
+      } else {
+        await appAlert("Sharing isn't supported in this browser. Try Backup Now instead.");
+      }
+    }
+
     async function changeExportFolder() {
+      if (window.AndroidBackup && typeof window.AndroidBackup.clearBackupFolder === "function") {
+        window.AndroidBackup.clearBackupFolder();
+        await appAlert("Backup folder cleared. You'll be asked to pick a new folder on your next Backup.");
+        return;
+      }
       await clearDirHandle();
-      alert("Backup folder cleared. You'll be asked to pick a new folder on your next Backup.");
+      await appAlert("Backup folder cleared. You'll be asked to pick a new folder on your next Backup.");
     }
 
     function triggerImport() {
@@ -744,31 +905,35 @@
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         try {
           const data = JSON.parse(e.target.result);
           const imported = data.borrowers || data; // accept raw array too
           if (!Array.isArray(imported)) throw new Error("Invalid format");
-          if (!confirm(`Import ${imported.length} borrower(s)? This will REPLACE your current data.`)) return;
+          if (!(await appConfirm(`Import ${imported.length} borrower(s)? This will REPLACE your current data.`))) return;
           borrowers = imported;
+          // Also restore closed loans if present in backup
+          if (Array.isArray(data.closedLoans)) {
+            try { localStorage.setItem("creditrack-closed-loans", JSON.stringify(data.closedLoans)); } catch (ex) {}
+          }
           saveData();
           render();
-          alert("Import successful!");
+          await appAlert("Import successful!");
         } catch (err) {
-          alert("Import failed: " + err.message);
+          await appAlert("Import failed: " + err.message);
         }
       };
       reader.readAsText(file);
       event.target.value = ""; // reset so same file can be re-selected
     }
 
-    function deleteBorrower(id) {
+    async function deleteBorrower(id) {
       const b = borrowers.find(x => x.id === id);
       if (!b) return;
       const paid = b.weeks.filter(isWeekPaid).length;
       const received = calcReceived(b);
       const msg = `Are you sure you want to permanently delete "${b.name}"?\n\n${paid} week${paid === 1 ? '' : 's'} paid · ₹${received.toLocaleString("en-IN")} received\n\nThis action cannot be undone.`;
-      if (!confirm(msg)) {
+      if (!(await appConfirm(msg))) {
         confirmDeleteId = null;
         render();
         return;
@@ -780,13 +945,19 @@
       render();
     }
 
-    function goDetail(id) { selectedId = id; currentView = "detail"; confirmDeleteId = null; render(); }
-    function goHome() { selectedId = null; currentView = "home"; confirmDeleteId = null; render(); }
-    function goAdd() { currentView = "add"; newPlan = 5000; customPrincipal = ""; customWeekly = ""; customWeeks = ""; customFinalWeekly = ""; newRepaymentDay = "Monday"; render(); setTimeout(() => document.getElementById("nameInput")?.focus(), 100); }
+    function goDetail(id) { selectedId = id; currentView = "detail"; confirmDeleteId = null; confirmRenewId = null; render(); }
+    function goHome() { selectedId = null; currentView = "home"; confirmDeleteId = null; confirmRenewId = null; render(); }
+    function goAdd() { currentView = "add"; newPlan = "5000s"; customPrincipal = ""; customWeekly = ""; customWeeks = ""; customFinalWeekly = ""; newRepaymentDay = "Monday"; render(); setTimeout(() => document.getElementById("nameInput")?.focus(), 100); }
     function goMenu() { currentView = "menu"; render(); }
 
     function selectPlan(p) {
-      newPlan = p === "custom" ? "custom" : Number(p);
+      if (p === "custom") {
+        newPlan = "custom";
+      } else if (PLANS[p] !== undefined) {
+        newPlan = p; // preserve string key as-is (e.g. "5000s")
+      } else {
+        newPlan = Number(p) || 5000;
+      }
       render();
       setTimeout(() => { const el = document.getElementById("nameInput"); if (el) el.focus(); }, 50);
     }
@@ -825,37 +996,126 @@
         return JSON.parse(localStorage.getItem("creditrack-backups") || "[]");
       } catch (e) { return []; }
     }
-    function restoreBackup(id) {
+    async function restoreBackup(id) {
       const history = getBackupHistory();
       const snap = history.find(h => h.id === id);
       if (!snap) return;
-      if (!confirm(`Restore backup from ${fmtDate(snap.createdAt)} with ${snap.count} borrower(s)? This will REPLACE your current data.`)) return;
+      if (!(await appConfirm(`Restore backup from ${fmtDate(snap.createdAt)} with ${snap.count} borrower(s)? This will REPLACE your current data.`))) return;
       try {
         const parsed = JSON.parse(snap.data);
         borrowers = parsed.borrowers || parsed;
+        if (Array.isArray(parsed.closedLoans)) {
+          try { localStorage.setItem("creditrack-closed-loans", JSON.stringify(parsed.closedLoans)); } catch (ex) {}
+        }
         saveData();
-        alert("Restored successfully!");
         goHome();
+        await appAlert("Restored successfully!");
       } catch (err) {
-        alert("Restore failed: " + err.message);
+        await appAlert("Restore failed: " + err.message);
       }
     }
-    function deleteBackup(id, event) {
+    async function deleteBackup(id, event) {
       if (event) event.stopPropagation();
-      if (!confirm("Delete this backup snapshot?")) return;
+      if (!(await appConfirm("Delete this backup snapshot?"))) return;
       let history = getBackupHistory();
       history = history.filter(h => h.id !== id);
       try { localStorage.setItem("creditrack-backups", JSON.stringify(history)); } catch (e) {}
       render();
     }
 
-    function askDelete(id) { confirmDeleteId = id; render(); }
+    let confirmRenewId = null;
+
+    async function renewBorrower(id) {
+      const b = borrowers.find(x => x.id === id);
+      if (!b) return;
+      const plan = getPlan(b);
+      const paid = b.weeks.filter(isWeekPaid).length;
+
+      if (!(await appConfirm(`Renew "${b.name}"?\n\nThis will:\n• Mark all ${b.weeks.length - paid} pending week(s) as paid\n• Archive this loan\n• Start a fresh loan with the same plan\n\nCurrent comment will be cleared.`))) {
+        confirmRenewId = null;
+        render();
+        return;
+      }
+
+      // 1. Create a fully-paid snapshot of the current loan for the archive
+      const now = new Date().toISOString();
+      const closedSnapshot = {
+        ...b,
+        id: b.id + "_closed_" + Date.now(),
+        weeks: b.weeks.map((w, i) => ({
+          paid: true,
+          date: isWeekPaid(w) ? getWeekDate(w) : now
+        })),
+        closedAt: now,
+        renewedFrom: b.id,
+      };
+
+      // 2. Save to closed loans history
+      let closedLoans = [];
+      try { closedLoans = JSON.parse(localStorage.getItem("creditrack-closed-loans") || "[]"); } catch (e) {}
+      closedLoans.unshift(closedSnapshot);
+      try { localStorage.setItem("creditrack-closed-loans", JSON.stringify(closedLoans)); } catch (e) {}
+
+      // 3. Reset the live borrower — fresh loan, same name/plan/repaymentDay
+      b.weeks = Array(plan.weeks).fill(null).map(() => ({ paid: false, date: null }));
+      b.createdAt = now;
+      b.comment = "";
+      if (b.customPlan) delete b.customPlan; // keep base plan key, drop custom overrides
+
+      confirmRenewId = null;
+      saveData();
+      goHome();
+      await appAlert(`"${b.name}" has been renewed! The previous loan is saved in Completed Archive.`);
+    }
+
+    function askDelete(id) { confirmDeleteId = id; confirmRenewId = null; render(); }
     function cancelDelete() { confirmDeleteId = null; render(); }
+    function askRenew(id) { confirmRenewId = id; confirmDeleteId = null; render(); }
+    function cancelRenew() { confirmRenewId = null; render(); }
+
+    async function deleteClosedLoan(id) {
+      if (!(await appConfirm("Remove this closed loan from the archive? This cannot be undone."))) return;
+      let closed = getClosedLoans();
+      closed = closed.filter(l => l.id !== id);
+      try { localStorage.setItem("creditrack-closed-loans", JSON.stringify(closed)); } catch (e) {}
+      render();
+    }
 
     function updateCreditedDate(id, dateStr) {
       const b = borrowers.find(x => x.id === id);
       if (!b || !dateStr) return;
       b.createdAt = new Date(dateStr + 'T00:00:00.000Z').toISOString();
+      saveData();
+      render();
+    }
+
+    function updateRepaymentDay(id, day) {
+      const b = borrowers.find(x => x.id === id);
+      if (!b) return;
+      b.repaymentDay = day;
+      saveData();
+      render();
+    }
+
+    async function skipWeek(id) {
+      const b = borrowers.find(x => x.id === id);
+      if (!b) return;
+      if (!(await appConfirm(`Skip 1 week for "${b.name}"?\n\nThe next due date will be postponed by 7 days. Week numbers and payment status are not changed.`))) return;
+      b.skipWeeks = (b.skipWeeks || 0) + 1;
+      saveData();
+      render();
+      const overdue = getOverdueStatus(b);
+      const newDue = overdue.nextDueDate
+        ? overdue.nextDueDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+        : "";
+      await appAlert(`Skip applied for "${b.name}".\n\nNext payment now due: ${newDue}.`);
+    }
+
+    async function cancelSkip(id) {
+      const b = borrowers.find(x => x.id === id);
+      if (!b || !b.skipWeeks) return;
+      if (!(await appConfirm(`Cancel skip for "${b.name}"?\n\nThe due date will revert to the original schedule.`))) return;
+      b.skipWeeks = 0;
       saveData();
       render();
     }
@@ -937,9 +1197,21 @@
       return list;
     }
 
+    function getClosedLoans() {
+      try { return JSON.parse(localStorage.getItem("creditrack-closed-loans") || "[]"); } catch (e) { return []; }
+    }
+
     function getCompletedBorrowers() {
-      return borrowers.filter(b => b.weeks.every(isWeekPaid))
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      const fullyPaid = borrowers.filter(b => b.weeks.every(isWeekPaid));
+      const closed = getClosedLoans();
+      // Combine: closed loans from renewals + naturally completed loans
+      // Deduplicate: if a naturally completed loan was already renewed, it won't appear in borrowers[] anymore
+      return [...closed, ...fullyPaid]
+        .sort((a, b) => {
+          const dateA = a.closedAt || a.createdAt;
+          const dateB = b.closedAt || b.createdAt;
+          return new Date(dateB) - new Date(dateA);
+        });
     }
 
     function getMonthlySummary() {
@@ -1094,10 +1366,6 @@
     }
 
     function renderMenu(app) {
-      const completedCount = getCompletedBorrowers().length;
-      const activeBorrowers = borrowers.filter(b => !b.weeks.every(isWeekPaid));
-      const totalPending = activeBorrowers.reduce((s, b) => s + (getPlan(b).total - calcReceived(b)), 0);
-
       app.innerHTML = `
         <div class="fade-in">
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px">
@@ -1105,52 +1373,7 @@
             <h2 style="font-size:22px;font-weight:700;color:var(--text)">Menu</h2>
           </div>
 
-          ${borrowers.length > 0 ? `
-            <div style="margin-bottom:24px">
-              <div class="stat-card"><div class="stat-label">Total Pending</div><div class="stat-value" style="color:var(--warn)">${fmt(totalPending)}</div></div>
-            </div>
-          ` : ''}
-
           <div style="display:flex;flex-direction:column;gap:12px">
-            <div class="card" onclick="goWeekly()">
-              <div style="display:flex;align-items:center;gap:14px">
-                <div class="menu-icon" style="background:rgba(34,211,167,0.15);color:#22d3a7">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                </div>
-                <div style="flex:1">
-                  <div style="font-size:16px;font-weight:600;color:var(--text)">This Week's Collection</div>
-                  <div style="font-size:12px;color:var(--text-dim);margin-top:2px">Expected vs received this week</div>
-                </div>
-                <span style="color:var(--text-dim);font-size:18px">›</span>
-              </div>
-            </div>
-
-            <div class="card" onclick="goSummary()">
-              <div style="display:flex;align-items:center;gap:14px">
-                <div class="menu-icon" style="background:rgba(59,130,246,0.15);color:#3b82f6">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                </div>
-                <div style="flex:1">
-                  <div style="font-size:16px;font-weight:600;color:var(--text)">Monthly Summary</div>
-                  <div style="font-size:12px;color:var(--text-dim);margin-top:2px">Received this month vs expected</div>
-                </div>
-                <span style="color:var(--text-dim);font-size:18px">›</span>
-              </div>
-            </div>
-
-            <div class="card" onclick="goArchive()">
-              <div style="display:flex;align-items:center;gap:14px">
-                <div class="menu-icon" style="background:rgba(148,163,184,0.15);color:#94a3b8">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
-                </div>
-                <div style="flex:1">
-                  <div style="font-size:16px;font-weight:600;color:var(--text)">Completed Archive</div>
-                  <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${completedCount} completed ${completedCount === 1 ? 'loan' : 'loans'}</div>
-                </div>
-                <span style="color:var(--text-dim);font-size:18px">›</span>
-              </div>
-            </div>
-
             <div class="card" onclick="exportData()">
               <div style="display:flex;align-items:center;gap:14px">
                 <div class="menu-icon" style="background:rgba(16,185,129,0.15);color:#10b981">
@@ -1159,6 +1382,18 @@
                 <div style="flex:1">
                   <div style="font-size:16px;font-weight:600;color:var(--text)">Backup Now</div>
                   <div style="font-size:12px;color:var(--text-dim);margin-top:2px">Save to folder with timestamp</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" onclick="shareBackup()">
+              <div style="display:flex;align-items:center;gap:14px">
+                <div class="menu-icon" style="background:rgba(66,133,244,0.15);color:#4285f4">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                </div>
+                <div style="flex:1">
+                  <div style="font-size:16px;font-weight:600;color:var(--text)">Share Backup...</div>
+                  <div style="font-size:12px;color:var(--text-dim);margin-top:2px">Send to Google Drive, WhatsApp, Email, etc.</div>
                 </div>
               </div>
             </div>
@@ -1382,22 +1617,24 @@
         completed.forEach(b => {
           const plan = getPlan(b);
           const received = calcReceived(b);
-          // Compute completion date: last paid week's date (if available)
-          const lastWeek = b.weeks[b.weeks.length - 1];
-          const completionIso = isWeekPaid(lastWeek) ? getWeekDate(lastWeek) : b.createdAt;
+          const isRenewed = !!b.renewedFrom;
+          const completionIso = b.closedAt || (isWeekPaid(b.weeks[b.weeks.length - 1]) ? getWeekDate(b.weeks[b.weeks.length - 1]) : b.createdAt);
           html += `
-            <div class="card" onclick="goDetail('${b.id}')">
+            <div class="card" ${!isRenewed ? `onclick="goDetail('${b.id}')"` : ''} style="${isRenewed ? 'cursor:default' : 'cursor:pointer'}">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
-                <div>
+                <div style="flex:1">
                   <div style="font-size:16px;font-weight:600">${b.name}</div>
                   <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${fmt(plan.weekly)}/week · ${plan.weeks} weeks</div>
-                  <div style="font-size:11px;color:var(--text-dim);margin-top:2px">Cr: ${fmtShortDate(b.createdAt)} · Comp: ${fmtShortDate(completionIso)}</div>
+                  <div style="font-size:11px;color:var(--text-dim);margin-top:2px">Cr: ${fmtShortDate(b.createdAt)} · Closed: ${fmtShortDate(completionIso)}</div>
                 </div>
-                <span class="badge-complete">COMPLETE</span>
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span class="${isRenewed ? '' : 'badge-complete'}" style="${isRenewed ? 'font-size:10px;background:rgba(124,58,237,0.15);color:#a78bfa;padding:3px 8px;border-radius:20px;font-weight:700' : ''}">${isRenewed ? '🔄 RENEWED' : 'COMPLETE'}</span>
+                  ${isRenewed ? `<button onclick="event.stopPropagation();deleteClosedLoan('${b.id}')" style="background:rgba(239,68,68,0.1);color:var(--danger);border:1px solid rgba(239,68,68,0.2);border-radius:8px;padding:4px 8px;font-size:12px;cursor:pointer">🗑</button>` : ''}
+                </div>
               </div>
               <div style="display:flex;align-items:center;gap:10px">
-                <div style="flex:1" class="progress-bar" style="height:6px"><div style="height:6px"><div class="progress-fill" style="width:100%;background:var(--success)"></div></div></div>
-                <span class="mono" style="font-size:12px;color:var(--success);font-weight:500;min-width:70px;text-align:right">${fmt(received)}</span>
+                <div style="flex:1" class="progress-bar" style="height:6px"><div style="height:6px"><div class="progress-fill" style="width:100%;background:${isRenewed ? '#a78bfa' : 'var(--success)'}"></div></div></div>
+                <span class="mono" style="font-size:12px;color:${isRenewed ? '#a78bfa' : 'var(--success)'};font-weight:500;min-width:70px;text-align:right">${fmt(received)}</span>
               </div>
             </div>`;
         });
@@ -1703,7 +1940,7 @@
       app.innerHTML = html;
     }
 
-    function calendarDayInfo(key) {
+    async function calendarDayInfo(key) {
       const [y, m, d] = key.split("-").map(Number);
       const lines = [`Payments on ${d} ${new Date(y, m-1, d).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}:\n`];
       borrowers.forEach(b => {
@@ -1719,7 +1956,7 @@
           }
         }
       });
-      alert(lines.join("\n"));
+      await appAlert(lines.join("\n"));
     }
 
 
@@ -1756,6 +1993,7 @@
                   ${b.name}
                   ${b.repaymentDay ? `<span style="font-size:10px;background:rgba(34,211,167,0.12);color:var(--accent);padding:2px 8px;border-radius:20px;font-weight:600">${b.repaymentDay}</span>` : ''}
                   ${overdue.overdue ? `<span style="font-size:10px;background:rgba(239,68,68,0.15);color:var(--danger);padding:2px 8px;border-radius:20px;font-weight:700">OVERDUE ${overdue.daysLate}d</span>` : ''}
+                  ${overdue.skipped ? `<span style="font-size:10px;background:rgba(245,158,11,0.12);color:var(--warn);padding:2px 8px;border-radius:20px;font-weight:600">⏸ SKIPPED</span>` : ''}
                   ${showNearingDue ? `<span style="font-size:10px;background:rgba(245,158,11,0.15);color:var(--warn);padding:2px 8px;border-radius:20px;font-weight:600">${daysSince}d since last</span>` : ''}
                 </div>
                 <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${fmt(plan.weekly)}/week · ${paid}/${plan.weeks} weeks</div>
@@ -1792,6 +2030,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
             <h1 style="font-size:26px;font-weight:700;letter-spacing:-0.5px">Weekly Tracker</h1>
             <div style="display:flex;gap:8px">
+              <button onclick="goAdd()" title="Add Borrower" aria-label="Add Borrower" style="background:var(--accent);border:none;color:var(--fab-text);width:42px;height:42px;border-radius:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;box-shadow:0 2px 12px rgba(34,211,167,0.3)">+</button>
               <button onclick="goMenu()" style="background:var(--card-alt);border:none;color:var(--text);width:42px;height:42px;border-radius:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px">
                 <span style="display:block;width:18px;height:2px;background:var(--text);border-radius:2px"></span>
                 <span style="display:block;width:18px;height:2px;background:var(--text);border-radius:2px"></span>
@@ -1802,11 +2041,6 @@
 
       if (borrowers.length > 0) {
         html += `
-          <div class="stat-card" style="padding:16px 18px;text-align:left;margin-bottom:16px">
-            <div class="stat-label" style="margin-bottom:6px">Total Pending</div>
-            <div class="stat-value" style="color:var(--warn);font-size:28px">${fmt(totalPending)}</div>
-          </div>
-
           <div style="margin-bottom:12px">
             <input id="searchInput" type="text" placeholder="🔍 Search borrowers..." value="${searchQuery.replace(/"/g,'&quot;')}" oninput="setSearch(this.value)" style="width:100%;background:var(--input-bg);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:10px 14px;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;box-sizing:border-box" />
           </div>
@@ -1829,8 +2063,15 @@
         html += `<div id="borrowerList">${renderBorrowerList()}</div>`;
       }
 
-      html += `<button class="fab" onclick="goAdd()">+ Add Borrower</button>
-        </div>`;
+      if (borrowers.length > 0) {
+        html += `
+          <div class="stat-card" style="padding:16px 18px;text-align:left;margin-top:16px;margin-bottom:24px">
+            <div class="stat-label" style="margin-bottom:6px">Total Pending</div>
+            <div class="stat-value" style="color:var(--warn);font-size:28px">${fmt(totalPending)}</div>
+          </div>`;
+      }
+
+      html += `</div>`;
       app.innerHTML = html;
     }
 
@@ -1866,14 +2107,18 @@
                 <span>Credited on</span>
                 <input type="date" value="${toUtcDateStr(b.createdAt)}" onchange="updateCreditedDate('${b.id}',this.value)" style="background:var(--input-bg);border:1px solid var(--border);border-radius:6px;color:var(--accent);font-size:11px;padding:3px 6px;font-family:'DM Sans',sans-serif;outline:none" />
               </div>
+              <div style="font-size:11px;color:var(--text-dim);margin-top:6px;display:flex;align-items:center;gap:8px">
+                <span>Payment day</span>
+                <select onchange="updateRepaymentDay('${b.id}',this.value)" style="background:var(--input-bg);border:1px solid var(--border);border-radius:6px;color:var(--accent);font-size:11px;padding:3px 6px;font-family:'DM Sans',sans-serif;outline:none;cursor:pointer">
+                  ${["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map(d => `<option value="${d}" ${(b.repaymentDay || "Monday") === d ? 'selected' : ''}>${d}</option>`).join("")}
+                </select>
+              </div>
               ${(() => {
                 if (isComplete) {
-                  // Actual completion = date of last paid week
                   const lastWeek = b.weeks[b.weeks.length - 1];
                   const completionIso = isWeekPaid(lastWeek) ? getWeekDate(lastWeek) : b.createdAt;
                   return `<div style="font-size:11px;color:var(--text-dim);margin-top:4px">Completed on: <span style="color:var(--success)">${fmtDate(completionIso)}</span></div>`;
                 }
-                // Expected completion: anchor on Week 1 payment date if available, else credited date
                 const anchorIso = isWeekPaid(b.weeks[0]) ? getWeekDate(b.weeks[0]) : b.createdAt;
                 const anchor = new Date(anchorIso);
                 const expectedEnd = new Date(anchor);
@@ -1882,6 +2127,31 @@
               })()}
             </div>
           </div>
+
+          ${!isComplete ? `
+          <div style="margin-bottom:16px">
+            ${(() => {
+              const overdue = getOverdueStatus(b);
+              const skipsUsed = b.skipWeeks || 0;
+              const newDue = overdue.nextDueDate
+                ? overdue.nextDueDate.toLocaleDateString("en-IN", { day:"2-digit", month:"short", year:"numeric" })
+                : "";
+              if (skipsUsed > 0 && overdue.skipped) {
+                return `<div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+                  <div style="flex:1">
+                    <div style="font-size:13px;font-weight:600;color:var(--warn)">⏸ Payment Postponed</div>
+                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px">Next due: ${newDue} · ${skipsUsed} week${skipsUsed === 1 ? '' : 's'} skipped total</div>
+                  </div>
+                  <button onclick="cancelSkip('${b.id}')" style="background:rgba(239,68,68,0.1);color:var(--danger);border:1px solid rgba(239,68,68,0.2);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;white-space:nowrap">Cancel Skip</button>
+                </div>`;
+              }
+              return `<button onclick="skipWeek('${b.id}')" style="width:100%;padding:12px;border-radius:10px;background:rgba(245,158,11,0.08);color:var(--warn);border:1px solid rgba(245,158,11,0.25);font-size:14px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;display:flex;align-items:center;justify-content:center;gap:8px">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                Skip 1 Week
+              </button>`;
+            })()}
+          </div>
+          ` : ''}
 
           <div style="background:var(--card-alt);border-radius:12px;padding:16px;margin-bottom:16px">
             <div style="display:flex;justify-content:space-between;margin-bottom:10px">
@@ -1936,7 +2206,7 @@
       html += `</div>`;
 
       // Delete section
-      html += `<div style="margin-top:24px;margin-bottom:40px">`;
+      html += `<div style="margin-top:24px;margin-bottom:16px">`;
       if (confirmDeleteId === b.id) {
         html += `
           <div style="display:flex;gap:10px">
@@ -1945,6 +2215,23 @@
           </div>`;
       } else {
         html += `<button class="delete-btn" onclick="askDelete('${b.id}')">Remove Borrower</button>`;
+      }
+      html += `</div>`;
+
+      // Renew section
+      html += `<div style="margin-bottom:40px">`;
+      if (confirmRenewId === b.id) {
+        html += `
+          <div style="display:flex;gap:10px">
+            <button class="delete-btn" style="flex:1;background:#7c3aed;color:#fff;border:none" onclick="renewBorrower('${b.id}')">Confirm Renew</button>
+            <button class="delete-btn" style="flex:1;background:var(--card-alt);color:var(--text-dim);border:1px solid var(--border)" onclick="cancelRenew()">Cancel</button>
+          </div>`;
+      } else {
+        html += `
+          <button onclick="askRenew('${b.id}')" style="width:100%;padding:14px;border-radius:12px;background:rgba(124,58,237,0.12);color:#a78bfa;border:1px solid rgba(124,58,237,0.3);font-size:15px;font-weight:600;cursor:pointer;font-family:'DM Sans',sans-serif;display:flex;align-items:center;justify-content:center;gap:8px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Renew Loan
+          </button>`;
       }
       html += `</div></div>`;
 
@@ -1978,9 +2265,9 @@
 
       planKeys.forEach(key => {
         const plan = PLANS[key];
-        const isActive = newPlan === Number(key);
+        const isActive = String(newPlan) === String(key);
         html += `
-              <div class="plan-option ${isActive ? 'active' : 'inactive'}" onclick="selectPlan(${key})">
+              <div class="plan-option ${isActive ? 'active' : 'inactive'}" onclick="selectPlan('${key}')">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                   <span class="mono" style="font-size:18px;font-weight:700;color:${isActive ? 'var(--accent)' : 'var(--text)'}">
                     ${fmt(plan.weekly)}<span style="font-size:13px;font-weight:400;color:var(--text-dim)">/week</span>
