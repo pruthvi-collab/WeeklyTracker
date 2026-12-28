@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Weekly Tracker v60</title>
+  <title>Weekly Tracker v61</title>
   <script>
     // Apply saved theme immediately to prevent flash
     try {
@@ -271,7 +271,7 @@
     // ===== DATA & STATE =====
     // total = amount collected from all weekly payments (loan amount given)
     // Plans offered when adding a new borrower (all 10 weeks)
-    const APP_VERSION = "v60"; // bump on every release (also bump <title>)
+    const APP_VERSION = "v61"; // bump on every release (also bump <title>)
 
     const PLANS = {
       "5000s":  { principal: 50000,  weekly: 5000,  weeks: 10, total: 50000,  weeklyAmounts: null },
@@ -1372,6 +1372,10 @@
     }
 
     function renderMenu(app) {
+      const completedList = getCompletedBorrowers();
+      const completedCount = completedList.length;
+      const renewedCount = completedList.filter(l => l.renewedFrom).length;
+
       app.innerHTML = `
         <div class="fade-in">
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px">
@@ -1380,6 +1384,19 @@
           </div>
 
           <div style="display:flex;flex-direction:column;gap:12px">
+            <div class="card" onclick="goArchive()">
+              <div style="display:flex;align-items:center;gap:14px">
+                <div class="menu-icon" style="background:rgba(148,163,184,0.15);color:#94a3b8">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+                </div>
+                <div style="flex:1">
+                  <div style="font-size:16px;font-weight:600;color:var(--text)">Completed Archive</div>
+                  <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${completedCount} completed ${completedCount === 1 ? 'loan' : 'loans'}${renewedCount ? ` · ${renewedCount} renewed` : ''}</div>
+                </div>
+                <span style="color:var(--text-dim);font-size:18px">›</span>
+              </div>
+            </div>
+
             <div class="card" onclick="exportData()">
               <div style="display:flex;align-items:center;gap:14px">
                 <div class="menu-icon" style="background:rgba(16,185,129,0.15);color:#10b981">
