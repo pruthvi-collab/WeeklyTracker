@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Weekly Tracker v62</title>
+  <title>Weekly Tracker v63</title>
   <script>
     // Apply saved theme immediately to prevent flash
     try {
@@ -271,7 +271,7 @@
     // ===== DATA & STATE =====
     // total = amount collected from all weekly payments (loan amount given)
     // Plans offered when adding a new borrower (all 10 weeks)
-    const APP_VERSION = "v62"; // bump on every release (also bump <title>)
+    const APP_VERSION = "v63"; // bump on every release (also bump <title>)
 
     const PLANS = {
       "5000s":  { principal: 50000,  weekly: 5000,  weeks: 10, total: 50000,  weeklyAmounts: null },
@@ -974,8 +974,14 @@
       } else {
         newPlan = Number(p) || 5000;
       }
+      // Keep what was already typed — render() rebuilds the form and would wipe it
+      const nameVal = document.getElementById("nameInput")?.value || "";
+      const commentVal = document.getElementById("commentInput")?.value || "";
       render();
-      setTimeout(() => { const el = document.getElementById("nameInput"); if (el) el.focus(); }, 50);
+      const nameEl = document.getElementById("nameInput");
+      const commentEl = document.getElementById("commentInput");
+      if (nameEl) nameEl.value = nameVal;
+      if (commentEl) commentEl.value = commentVal;
     }
     function updateCustomField(field, value) {
       if (field === "principal") customPrincipal = value;
