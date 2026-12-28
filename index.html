@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Weekly Tracker v58</title>
+  <title>Weekly Tracker v59</title>
   <script>
     // Apply saved theme immediately to prevent flash
     try {
@@ -85,7 +85,11 @@
     input { font-family: 'DM Sans', sans-serif; }
     ::-webkit-scrollbar { width: 0; }
 
-    .container { max-width: 480px; margin: 0 auto; padding: 20px 16px; position: relative; min-height: 100vh; }
+    .container {
+      max-width: 480px; margin: 0 auto; position: relative; min-height: 100vh;
+      /* iPhone: keep content clear of the notch / Dynamic Island / home indicator (0 on Android & desktop) */
+      padding: calc(20px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+    }
 
     /* Animations */
     @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
