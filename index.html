@@ -413,6 +413,8 @@
     let customWeeks = "";
     let customFinalWeekly = "";
     let newRepaymentDay = "Monday";
+    let newName = "";
+    let newComment = "";
 
     // ===== STORAGE =====
     function loadData() {
@@ -685,6 +687,8 @@
       customWeeks = "";
       customFinalWeekly = "";
       newRepaymentDay = "Monday";
+      newName = "";
+      newComment = "";
       currentView = "home";
       render();
     }
@@ -963,10 +967,13 @@
 
     function goDetail(id) { selectedId = id; currentView = "detail"; confirmDeleteId = null; confirmRenewId = null; render(); }
     function goHome() { selectedId = null; currentView = "home"; confirmDeleteId = null; confirmRenewId = null; render(); }
-    function goAdd() { currentView = "add"; newPlan = "5000s"; customPrincipal = ""; customWeekly = ""; customWeeks = ""; customFinalWeekly = ""; newRepaymentDay = "Monday"; render(); setTimeout(() => document.getElementById("nameInput")?.focus(), 100); }
+    function goAdd() { currentView = "add"; newPlan = "5000s"; customPrincipal = ""; customWeekly = ""; customWeeks = ""; customFinalWeekly = ""; newRepaymentDay = "Monday"; newName = ""; newComment = ""; render(); setTimeout(() => document.getElementById("nameInput")?.focus(), 100); }
     function goMenu() { currentView = "menu"; render(); }
 
     function selectPlan(p) {
+      // Keep what's already typed — render() rebuilds the form from scratch
+      const nEl = document.getElementById("nameInput"); if (nEl) newName = nEl.value;
+      const cEl = document.getElementById("commentInput"); if (cEl) newComment = cEl.value;
       if (p === "custom") {
         newPlan = "custom";
       } else if (PLANS[p] !== undefined) {
@@ -974,14 +981,8 @@
       } else {
         newPlan = Number(p) || 5000;
       }
-      // Keep what was already typed — render() rebuilds the form and would wipe it
-      const nameVal = document.getElementById("nameInput")?.value || "";
-      const commentVal = document.getElementById("commentInput")?.value || "";
       render();
-      const nameEl = document.getElementById("nameInput");
-      const commentEl = document.getElementById("commentInput");
-      if (nameEl) nameEl.value = nameVal;
-      if (commentEl) commentEl.value = commentVal;
+      setTimeout(() => { const el = document.getElementById("nameInput"); if (el) el.focus(); }, 50);
     }
     function updateCustomField(field, value) {
       if (field === "principal") customPrincipal = value;
@@ -2285,7 +2286,7 @@
 
           <div style="margin-bottom:24px">
             <label style="display:block;font-size:13px;font-weight:600;color:var(--text-dim);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Person's Name</label>
-            <input id="nameInput" type="text" placeholder="Enter name" class="input-field" />
+            <input id="nameInput" type="text" placeholder="Enter name" value="${escapeHtml(newName).replace(/"/g, '&quot;')}" oninput="newName=this.value" class="input-field" />
           </div>
 
           <div style="margin-bottom:24px">
@@ -2360,7 +2361,7 @@
 
           <div style="margin-bottom:24px">
             <label style="display:block;font-size:13px;font-weight:600;color:var(--text-dim);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Comment <span style="text-transform:none;letter-spacing:0;font-weight:400">(optional)</span></label>
-            <textarea id="commentInput" placeholder="e.g., Cash given on 12 Apr, transferred via UPI, etc." style="width:100%;min-height:70px;background:var(--input-bg);border:2px solid var(--border);border-radius:12px;color:var(--text);padding:12px 14px;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;resize:vertical;box-sizing:border-box"></textarea>
+            <textarea id="commentInput" placeholder="e.g., Cash given on 12 Apr, transferred via UPI, etc." style="width:100%;min-height:70px;background:var(--input-bg);border:2px solid var(--border);border-radius:12px;color:var(--text);padding:12px 14px;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;resize:vertical;box-sizing:border-box" oninput="newComment=this.value">${escapeHtml(newComment)}</textarea>
             <div style="font-size:11px;color:var(--text-dim);margin-top:4px">Note how/when the amount was given to this person</div>
           </div>
 
