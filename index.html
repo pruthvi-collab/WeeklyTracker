@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Weekly Tracker v63</title>
+  <title>Weekly Tracker v64</title>
   <script>
     // Apply saved theme immediately to prevent flash
     try {
@@ -271,7 +271,7 @@
     // ===== DATA & STATE =====
     // total = amount collected from all weekly payments (loan amount given)
     // Plans offered when adding a new borrower (all 10 weeks)
-    const APP_VERSION = "v63"; // bump on every release (also bump <title>)
+    const APP_VERSION = "v64"; // bump on every release (also bump <title>)
 
     const PLANS = {
       "5000s":  { principal: 50000,  weekly: 5000,  weeks: 10, total: 50000,  weeklyAmounts: null },
@@ -412,7 +412,7 @@
     let customWeekly = "";
     let customWeeks = "";
     let customFinalWeekly = "";
-    let newRepaymentDay = "Monday";
+    let newRepaymentDay = "";
     let newName = "";
     let newComment = "";
 
@@ -666,7 +666,7 @@
       const commentEl = document.getElementById("commentInput");
       const comment = commentEl?.value?.trim() || "";
       const repayEl = document.getElementById("repaymentDayInput");
-      const repaymentDay = repayEl?.value || newRepaymentDay;
+      const repaymentDay = (repayEl ? repayEl.value : newRepaymentDay) || null;
 
       const newBorrower = {
         id: Date.now().toString(),
@@ -686,7 +686,7 @@
       customWeekly = "";
       customWeeks = "";
       customFinalWeekly = "";
-      newRepaymentDay = "Monday";
+      newRepaymentDay = "";
       newName = "";
       newComment = "";
       currentView = "home";
@@ -967,7 +967,7 @@
 
     function goDetail(id) { selectedId = id; currentView = "detail"; confirmDeleteId = null; confirmRenewId = null; render(); }
     function goHome() { selectedId = null; currentView = "home"; confirmDeleteId = null; confirmRenewId = null; render(); }
-    function goAdd() { currentView = "add"; newPlan = "5000s"; customPrincipal = ""; customWeekly = ""; customWeeks = ""; customFinalWeekly = ""; newRepaymentDay = "Monday"; newName = ""; newComment = ""; render(); setTimeout(() => document.getElementById("nameInput")?.focus(), 100); }
+    function goAdd() { currentView = "add"; newPlan = "5000s"; customPrincipal = ""; customWeekly = ""; customWeeks = ""; customFinalWeekly = ""; newRepaymentDay = ""; newName = ""; newComment = ""; render(); setTimeout(() => document.getElementById("nameInput")?.focus(), 100); }
     function goMenu() { currentView = "menu"; render(); }
 
     function selectPlan(p) {
@@ -1115,7 +1115,7 @@
     function updateRepaymentDay(id, day) {
       const b = borrowers.find(x => x.id === id);
       if (!b) return;
-      b.repaymentDay = day;
+      b.repaymentDay = day || null;
       saveData();
       render();
     }
@@ -2150,7 +2150,8 @@
               <div style="font-size:11px;color:var(--text-dim);margin-top:6px;display:flex;align-items:center;gap:8px">
                 <span>Payment day</span>
                 <select onchange="updateRepaymentDay('${b.id}',this.value)" style="background:var(--input-bg);border:1px solid var(--border);border-radius:6px;color:var(--accent);font-size:11px;padding:3px 6px;font-family:'DM Sans',sans-serif;outline:none;cursor:pointer">
-                  ${["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map(d => `<option value="${d}" ${(b.repaymentDay || "Monday") === d ? 'selected' : ''}>${d}</option>`).join("")}
+                  <option value="" ${!b.repaymentDay ? 'selected' : ''}>Not set</option>
+                  ${["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map(d => `<option value="${d}" ${b.repaymentDay === d ? 'selected' : ''}>${d}</option>`).join("")}
                 </select>
               </div>
               ${(() => {
@@ -2290,8 +2291,9 @@
           </div>
 
           <div style="margin-bottom:24px">
-            <label style="display:block;font-size:13px;font-weight:600;color:var(--text-dim);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Repayment Day</label>
+            <label style="display:block;font-size:13px;font-weight:600;color:var(--text-dim);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Repayment Day <span style="text-transform:none;letter-spacing:0;font-weight:400">(optional)</span></label>
             <select id="repaymentDayInput" onchange="newRepaymentDay=this.value" style="width:100%;padding:14px 16px;font-size:16px;background:var(--input-bg);border:2px solid var(--border);border-radius:12px;color:var(--text);outline:none;font-family:'DM Sans',sans-serif;appearance:none;-webkit-appearance:none;cursor:pointer">
+              <option value="" ${!newRepaymentDay ? 'selected' : ''}>Not set</option>
               ${["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map(d => `<option value="${d}" ${newRepaymentDay === d ? 'selected' : ''}>${d}</option>`).join("")}
             </select>
           </div>
