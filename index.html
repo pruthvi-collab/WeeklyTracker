@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Weekly Tracker v61</title>
+  <title>Weekly Tracker v62</title>
   <script>
     // Apply saved theme immediately to prevent flash
     try {
@@ -271,7 +271,7 @@
     // ===== DATA & STATE =====
     // total = amount collected from all weekly payments (loan amount given)
     // Plans offered when adding a new borrower (all 10 weeks)
-    const APP_VERSION = "v61"; // bump on every release (also bump <title>)
+    const APP_VERSION = "v62"; // bump on every release (also bump <title>)
 
     const PLANS = {
       "5000s":  { principal: 50000,  weekly: 5000,  weeks: 10, total: 50000,  weeklyAmounts: null },
@@ -344,6 +344,16 @@
       today.setHours(0, 0, 0, 0);
       const diff = today.getTime() - latestMs;
       return Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24)));
+    }
+
+    // Expected completion = date the LAST week falls due, counted from the Week 1 payment date:
+    // Week 1 date + (weeks - 1) * 7 days + any skipped weeks. Null until Week 1 is paid.
+    function getExpectedCompletion(b) {
+      if (!b || !b.weeks || !b.weeks.length || !isWeekPaid(b.weeks[0])) return null;
+      const plan = getPlan(b);
+      const d = new Date(getWeekDate(b.weeks[0]));
+      d.setUTCDate(d.getUTCDate() + (plan.weeks - 1) * 7 + (b.skipWeeks || 0) * 7);
+      return d;
     }
 
     function getOverdueStatus(b) {
@@ -2005,10 +2015,8 @@
         // Show "X days since" only if not overdue, not complete, and 5+ days since last payment
         const showNearingDue = !overdue.overdue && !isComplete && daysSince !== null && daysSince >= 5;
 
-        // Expected completion: anchor on Week 1 paid date if available, else credited date
-        const anchorIso = isWeekPaid(b.weeks[0]) ? getWeekDate(b.weeks[0]) : b.createdAt;
-        const expectedEnd = new Date(anchorIso);
-        expectedEnd.setUTCDate(expectedEnd.getUTCDate() + plan.weeks * 7);
+        // Expected completion: based on Week 1 payment date (none until Week 1 is paid)
+        const expectedEnd = getExpectedCompletion(b);
 
         html += `
           <div class="card" onclick="goDetail('${b.id}')" style="${overdue.overdue ? 'border:1px solid var(--danger)' : ''}">
@@ -2022,7 +2030,7 @@
                   ${showNearingDue ? `<span style="font-size:10px;background:rgba(245,158,11,0.15);color:var(--warn);padding:2px 8px;border-radius:20px;font-weight:600">${daysSince}d since last</span>` : ''}
                 </div>
                 <div style="font-size:12px;color:var(--text-dim);margin-top:2px">${fmt(plan.weekly)}/week · ${paid}/${plan.weeks} weeks</div>
-                <div style="font-size:11px;color:var(--text-dim);margin-top:2px">Cr: ${fmtShortDate(b.createdAt)} · Ex-Comp: ${fmtShortDate(expectedEnd.toISOString())}</div>
+                <div style="font-size:11px;color:var(--text-dim);margin-top:2px">Cr: ${fmtShortDate(b.createdAt)} · Ex-Comp: ${expectedEnd ? fmtShortDate(expectedEnd.toISOString()) : '—'}</div>
               </div>
               <div style="text-align:right">
                 ${isComplete
@@ -2144,11 +2152,8 @@
                   const completionIso = isWeekPaid(lastWeek) ? getWeekDate(lastWeek) : b.createdAt;
                   return `<div style="font-size:11px;color:var(--text-dim);margin-top:4px">Completed on: <span style="color:var(--success)">${fmtDate(completionIso)}</span></div>`;
                 }
-                const anchorIso = isWeekPaid(b.weeks[0]) ? getWeekDate(b.weeks[0]) : b.createdAt;
-                const anchor = new Date(anchorIso);
-                const expectedEnd = new Date(anchor);
-                expectedEnd.setUTCDate(anchor.getUTCDate() + plan.weeks * 7);
-                return `<div style="font-size:11px;color:var(--text-dim);margin-top:4px">Expected completion: <span style="color:var(--accent)">${fmtDate(expectedEnd.toISOString())}</span></div>`;
+                const expectedEnd = getExpectedCompletion(b);
+                return `<div style="font-size:11px;color:var(--text-dim);margin-top:4px">Expected completion: ${expectedEnd ? `<span style="color:var(--accent)">${fmtDate(expectedEnd.toISOString())}</span>` : `<span>after Week 1 is paid</span>`}</div>`;
               })()}
             </div>
           </div>
