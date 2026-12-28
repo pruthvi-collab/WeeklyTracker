@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Weekly Tracker v59</title>
+  <title>Weekly Tracker v60</title>
   <script>
     // Apply saved theme immediately to prevent flash
     try {
@@ -271,6 +271,8 @@
     // ===== DATA & STATE =====
     // total = amount collected from all weekly payments (loan amount given)
     // Plans offered when adding a new borrower (all 10 weeks)
+    const APP_VERSION = "v60"; // bump on every release (also bump <title>)
+
     const PLANS = {
       "5000s":  { principal: 50000,  weekly: 5000,  weeks: 10, total: 50000,  weeklyAmounts: null },
       "10000s": { principal: 100000, weekly: 10000, weeks: 10, total: 100000, weeklyAmounts: null },
@@ -1457,6 +1459,8 @@
               </div>
             </div>
           </div>
+
+          <div style="text-align:center;font-size:12px;color:var(--text-dim);margin-top:28px;padding-bottom:8px">Weekly Tracker · Version ${APP_VERSION}</div>
         </div>`;
     }
 
